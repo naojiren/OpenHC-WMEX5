@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">软件更新</string>
+    <string name="update_installed">当前版本 %1$s</string>
+    <string name="update_source">从 OpenHC-WMEX5 的 GitHub Releases 检查更新。安装由车机系统确认。</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_choose_version">选择版本 · %1$s</string>
+    <string name="update_close">关闭</string>
+    <string name="update_checking">正在检查 GitHub Releases…</string>
+    <string name="update_empty">暂无可安装的威马 EX5 发布包。</string>
+    <string name="update_up_to_date">没有比当前安装更新的发布版本。</string>
+    <string name="update_latest">线上最新版本 %1$s</string>
+    <string name="update_published">发布日期 %1$s</string>
+    <string name="update_apk_info">%1$s · %2$.1f MB</string>
+    <string name="update_notes">更新内容</string>
+    <string name="update_no_notes">此版本没有填写更新说明。</string>
+    <string name="update_install_latest">覆盖安装最新版 %1$s</string>
+    <string name="update_install_selected">覆盖安装 %1$s</string>
+    <string name="update_install_older">覆盖安装旧版本 %1$s</string>
+    <string name="update_reinstall">重新安装 %1$s</string>
+    <string name="update_older_label">%1$s（旧版）</string>
+    <string name="update_current_label">%1$s（当前版本）</string>
+    <string name="update_downloading">正在下载 %1$d%%</string>
+    <string name="update_verifying">正在校验安装包…</string>
+    <string name="update_confirm_system">请在系统安装界面确认覆盖安装。</string>
+    <string name="update_allow_install">请允许 OpenHC 安装应用，返回后重新点安装。</string>
+    <string name="update_system_downgrade_rejected">车机系统拒绝了这次旧版本覆盖安装。</string>
+    <string name="update_invalid_file">安装包大小或校验值不正确，请重新检查更新。</string>
+    <string name="update_bad_package">安装包无效，或包名、签名与当前应用不一致。</string>
+    <string name="update_http_error">GitHub 请求失败（HTTP %1$d）。请稍后重试。</string>
+    <string name="update_tls_error">无法验证 GitHub 的 HTTPS 连接。请检查车机日期和时间，再重试。</string>
+    <string name="update_error">未能完成更新。请检查车机是否能访问 GitHub，以及剩余存储空间。</string>
+    <string name="update_install_failed">系统未能安装更新。请检查安装权限和可用存储空间。</string>
+</resources>

@@ -155,6 +155,7 @@ private enum class SettingsCategory(val label: Int) {
     AUDIO(R.string.settings_audio),
     KEYS(R.string.settings_media_keys),
     DIAGNOSTICS(R.string.settings_group_diagnostics),
+    UPDATE(R.string.update_title),
 }
 
 private fun SettingsCategory.glyph(): ImageVector = when (this) {
@@ -164,6 +165,7 @@ private fun SettingsCategory.glyph(): ImageVector = when (this) {
     SettingsCategory.AUDIO -> Glyphs.Speaker
     SettingsCategory.KEYS -> Glyphs.Wheel
     SettingsCategory.DIAGNOSTICS -> Glyphs.Document
+    SettingsCategory.UPDATE -> Glyphs.Document
 }
 
 /** 一类设置的内容。 */
@@ -198,6 +200,7 @@ private fun CategoryContent(
         SettingsCategory.AUDIO -> AudioSettingsSection()
         SettingsCategory.KEYS -> MediaKeySettingsSection()
         SettingsCategory.DIAGNOSTICS -> DiagnosticsSettingsSection()
+        SettingsCategory.UPDATE -> UpdateSettingsSection()
     }
 }
 

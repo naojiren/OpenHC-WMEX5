@@ -17,6 +17,12 @@
 公开的 HiCar 导航元数据是手机下发的 517 报文。鸿蒙 3.x/4.x 不开放该数据，高德地图的转向图片、距离和下一道路名列在鸿蒙 6.x 及以上的支持表里。参见[华为 HiCar 应用元数据指南](https://developer.huawei.com/consumer/cn/doc/HiCar-Guides/app-metadata-0000001389224725/)和[导航元数据字段](https://developer.huawei.com/consumer/cn/doc/HiCar-References/app-metadata-navigation-0000001382773346/)。
 3. 在原车蓝牙音源验证音乐、导航播报及重新连接。若蓝牙未出声，检查手机的媒体输出选择，或用 HiCar 音频模式复测。连接失败时可从「设置 → 诊断」导出日志。
 
+## 在线更新
+
+打开「设置 → 软件更新 → 检查更新」。弹出的页面默认显示线上最新版、APK 信息和更新说明。在同一页用「选择版本」查看其他 Release 并安装。Android 6 车机上，选择旧版本时会向系统安装器发起覆盖安装请求，由车机系统确认和处理。
+
+在线更新读取 [OpenHC-WMEX5 的 GitHub Releases](https://github.com/naojiren/OpenHC-WMEX5/releases)。发布测试版时使用形如 `v0.3.3-wmex5-test12` 的标签，附件命名为 `OpenHC-WMEX5-0.3.3-test12-armv7.apk`，并沿用车机上现有安装的包名和签名。版本号递增时，APK 的 `versionCode` 也需要递增。
+
 ## 构建
 
 需要 JDK 17、Android SDK 36。Windows 下运行：
