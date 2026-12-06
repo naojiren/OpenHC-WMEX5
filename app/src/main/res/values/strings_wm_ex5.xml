@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wm_resolution">主屏分辨率</string>
+    <string name="wm_resolution_summary">按竖屏画面区域的原始比例缩放</string>
+    <string name="wm_resolution_hint" formatted="false">默认 60%，降低 EX5 解码负担。下次连接生效。</string>
+    <string name="wm_audio_bluetooth">原车蓝牙</string>
+    <string name="wm_audio_hicar">HiCar 音频</string>
+    <string name="wm_cluster_title">EX5 仪表导航（实验性）</string>
+    <string name="wm_cluster_summary">正在导航时在仪表显示手机发来的指引</string>
+    <string name="wm_cluster_hint">默认开启。开启后重新连接 HiCar，按手机提示授权。导航结束、数据超时或断开连接即清屏。</string>
+    <string name="wm_cluster_display">仪表副屏</string>
+    <string name="wm_cluster_display_summary">选择安卓提供的仪表副屏</string>
+    <string name="wm_cluster_no_display">未发现所选副屏</string>
+    <string name="wm_cluster_overlay_hint">EX5 原厂仪表画面可能盖住导航指引，允许悬浮窗后可在仪表上层显示。</string>
+    <string name="wm_cluster_overlay">允许仪表悬浮窗</string>
+    <string name="wm_cluster_preview">测试仪表显示（8 秒）</string>
+    <string name="wm_cluster_sample">仪表测试 · 非实时导航</string>
+    <string name="wm_cluster_waiting">导航中 · 等待路口提示</string>
+    <string name="wm_cluster_data_status">手机导航数据：%1$s</string>
+    <string name="wm_cluster_data_disconnected">等待连接并申请</string>
+    <string name="wm_cluster_data_requesting">已申请，等待手机应答</string>
+    <string name="wm_cluster_data_no_reply">手机没有回应数据申请</string>
+    <string name="wm_cluster_data_not_shared">手机未开放导航数据，请检查手机 HiCar 设置和地图版本</string>
+    <string name="wm_cluster_data_waiting">手机已开放，等待地图发送指引</string>
+    <string name="wm_cluster_data_unreadable">已收到手机导航报文，暂无法解析</string>
+    <string name="wm_cluster_data_received">已收到这次导航的有效指引</string>
+    <string name="wm_cluster_distance_m">%1$d 米</string>
+    <string name="wm_cluster_distance_km">%1$.1f 公里</string>
+</resources>
