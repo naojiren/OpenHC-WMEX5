@@ -24,6 +24,7 @@
     <string name="wm_cluster_data_waiting">手机已开放，等待地图发送指引</string>
     <string name="wm_cluster_data_unreadable">已收到手机导航报文，暂无法解析</string>
     <string name="wm_cluster_data_received">已收到这次导航的有效指引</string>
+    <string name="wm_cluster_data_closed">手机已关闭导航数据通道，请重新连接</string>
     <string name="wm_cluster_distance_m">%1$d 米</string>
     <string name="wm_cluster_distance_km">%1$.1f 公里</string>
 </resources>

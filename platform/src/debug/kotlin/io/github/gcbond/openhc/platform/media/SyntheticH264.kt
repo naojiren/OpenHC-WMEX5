@@ -44,7 +44,12 @@ class SyntheticH264(val width: Int, val height: Int, private val keyFrameInterva
             frameNum = 0
             writeNal(out, NAL_HEADER_SPS, spsRbsp())
             writeNal(out, NAL_HEADER_PPS, ppsRbsp())
-            writeNal(out, NAL_HEADER_IDR, sliceRbsp(idr = true))
+            // 大画布的无压缩 I_PCM 条带可能超过 Android 6 解码器的单条带缓冲。
+            // 在完整宏块行之间分条，所有条带仍属于同一个关键帧。
+            val rows = (MAX_PCM_BLOCKS_PER_SLICE / mbWidth).coerceAtLeast(1)
+            for (start in 0 until mbHeight step rows) {
+                writeNal(out, NAL_HEADER_IDR, sliceRbsp(true, start, minOf(start + rows, mbHeight)))
+            }
             reference.copyFrom(frame)
             idrPicId = (idrPicId + 1) and 0xFFFF
             sinceKeyFrame = 0
@@ -112,9 +117,9 @@ class SyntheticH264(val width: Int, val height: Int, private val keyFrameInterva
         trailing()
     }.toByteArray()
 
-    private fun sliceRbsp(idr: Boolean): ByteArray {
+    private fun sliceRbsp(idr: Boolean, startRow: Int = 0, endRow: Int = mbHeight): ByteArray {
         val w = BitWriter()
-        w.ue(0) // first_mb_in_slice
+        w.ue(startRow * mbWidth) // first_mb_in_slice
         w.ue(if (idr) SLICE_TYPE_I_ALL else SLICE_TYPE_P_ALL)
         w.ue(0) // pic_parameter_set_id
         w.bits(frameNum.toLong(), LOG2_MAX_FRAME_NUM)
@@ -132,7 +137,7 @@ class SyntheticH264(val width: Int, val height: Int, private val keyFrameInterva
         w.se(0) // slice_qp_delta
         w.ue(1) // disable_deblocking_filter_idc：不做环路滤波，像素原样输出
         if (idr) {
-            for (mby in 0 until mbHeight) {
+            for (mby in startRow until endRow) {
                 for (mbx in 0 until mbWidth) writePcm(w, MB_TYPE_I_PCM_IN_I, mbx, mby)
             }
         } else {
@@ -170,6 +175,7 @@ class SyntheticH264(val width: Int, val height: Int, private val keyFrameInterva
 
     private companion object {
         const val PROFILE_BASELINE = 66
+        const val MAX_PCM_BLOCKS_PER_SLICE = 1024
         const val LEVEL = 31
         const val LOG2_MAX_FRAME_NUM = 4
         const val MAX_FRAME_NUM = 1 shl LOG2_MAX_FRAME_NUM

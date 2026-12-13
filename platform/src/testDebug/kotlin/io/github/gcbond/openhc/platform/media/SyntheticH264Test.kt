@@ -31,6 +31,18 @@ class SyntheticH264Test {
     }
 
     @Test
+    fun ex5KeyFrameIsSplitIntoCompleteRowsOfMacroblocks() {
+        val encoder = SyntheticH264(640, 1152)
+        encoder.frame.fill(Yuv.of(36, 38, 46))
+        val au = encoder.encode()
+        val scan = AccessUnitScan().scan(au, 0, au.size)
+        assertTrue(scan.isSyncPoint)
+        assertEquals(3, scan.sliceCount)
+        assertEquals(listOf(7, 8, 5, 5, 5), AnnexB.split(au).map { it.type })
+        assertTrue(encoder.encode().size < 16)
+    }
+
+    @Test
     fun unchangedMacroblocksAreSkipped() {
         val encoder = SyntheticH264(320, 180, keyFrameInterval = 100)
         encoder.frame.fill(Yuv.of(30, 30, 30))

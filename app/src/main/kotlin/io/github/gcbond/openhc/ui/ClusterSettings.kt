@@ -54,6 +54,7 @@ internal fun ClusterSettings(cluster: WmCluster) {
             NavigationInputStatus.WAITING_FOR_GUIDANCE -> R.string.wm_cluster_data_waiting
             NavigationInputStatus.UNREADABLE -> R.string.wm_cluster_data_unreadable
             NavigationInputStatus.RECEIVING -> R.string.wm_cluster_data_received
+            NavigationInputStatus.CLOSED -> R.string.wm_cluster_data_closed
             null -> R.string.wm_cluster_data_disconnected
         }
         GroupRow {

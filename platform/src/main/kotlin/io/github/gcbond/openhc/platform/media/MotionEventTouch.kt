@@ -20,9 +20,11 @@ fun TouchMapper.onMotionEvent(event: MotionEvent): List<HiSightInput.Touch> {
         else -> return emptyList()
     }
     val count = event.pointerCount
-    val ids = IntArray(count) { event.getPointerId(it) }
-    val xs = FloatArray(count)
-    val ys = FloatArray(count)
+    if (count !in 1..pointerIds.size) return cancel()
+    val ids = pointerIds
+    val xs = pointerXs
+    val ys = pointerYs
+    for (i in 0 until count) ids[i] = event.getPointerId(i)
     if (action == TouchMapper.Action.MOVE && event.historySize > 0) {
         val out = ArrayList<HiSightInput.Touch>()
         for (h in 0 until event.historySize) {

@@ -32,7 +32,7 @@ import io.github.gcbond.openhc.platform.media.onMotionEvent
  * - [VideoDecoder] 按屏幕刷新的节拍送显（同一次刷新最多一帧新画面），时间戳总在过去，帧不会在合成器里越积越多；
  *   节拍按视图所在屏幕的刷新时序算，Surface 交给解码器时一并给它（[DisplayRefreshRate.timingOf]）；
  * - 性能弱的车机上更省电、更不容易掉帧。
- * 代价是 Surface 在切后台时会被销毁，[VideoDecoder] 为此会把输出临时切到占位 Surface、继续解码，回来时再切回。
+ * 切后台时 Surface 可能被销毁，Android 6 上由 [VideoDecoder] 保留压缩帧，回到前台重新绑定输出。
  *
  * 用法：
  * ```
@@ -94,10 +94,12 @@ class ProjectionView @JvmOverloads constructor(
         keepScreenOn = true
         addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) = updateSurface(holder.surface)
+            // 等紧随创建的 surfaceChanged 给出有效尺寸，避免绑定到车机恢复过程中的临时窗口。
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
-                updateSurface(holder.surface)
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (width > 0 && height > 0 && windowVisibility == VISIBLE) updateSurface(holder.surface)
+            }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) = updateSurface(null)
         })
@@ -146,6 +148,7 @@ class ProjectionView @JvmOverloads constructor(
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         this.inputReady = inputReady
+        if (!inputReady) updateTouchViewport(null)
         this.fillForAlignedPortrait = fillForAlignedPortrait
         requestLayout()
     }
@@ -212,6 +215,17 @@ class ProjectionView @JvmOverloads constructor(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         syncWindowState()
+        // 有些车机在切回桌面时保留同一个 Surface。弹窗仅失去焦点时不重建。
+        if (android.os.Build.VERSION.SDK_INT == android.os.Build.VERSION_CODES.M && visibility != VISIBLE) {
+            updateSurface(null)
+        } else if (visibility == VISIBLE) {
+            postOnAnimation {
+                if (surface == null && isAttachedToWindow && windowVisibility == VISIBLE) {
+                    val holder = surfaceView.holder
+                    if (!holder.surfaceFrame.isEmpty && holder.surface.isValid) updateSurface(holder.surface)
+                }
+            }
+        }
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -251,8 +265,11 @@ class ProjectionView @JvmOverloads constructor(
 
     private fun updateSurface(newSurface: Surface?) {
         // SurfaceView 重建时给的是同一个 Surface 对象，中间一定先经过销毁（null），所以按引用比较就够了。
-        if (newSurface === surface) return
+        if (newSurface === surface || newSurface?.isValid == false) return
         surface = newSurface
+        if (newSurface != null) {
+            Log.i("OpenHC-Projection", "绑定主屏 Surface：${surfaceView.width}x${surfaceView.height}，视频=${videoWidth}x$videoHeight")
+        }
         surfaceListener?.onSurfaceChanged(newSurface)
     }
 

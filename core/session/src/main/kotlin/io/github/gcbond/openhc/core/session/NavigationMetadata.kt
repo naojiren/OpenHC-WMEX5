@@ -23,7 +23,7 @@ class NavigationGuidance(
     val waitingForInstruction: Boolean = false,
 )
 
-enum class NavigationInputStatus { REQUESTING, NO_REPLY, NOT_SHARED, WAITING_FOR_GUIDANCE, UNREADABLE, RECEIVING }
+enum class NavigationInputStatus { REQUESTING, NO_REPLY, NOT_SHARED, WAITING_FOR_GUIDANCE, UNREADABLE, RECEIVING, CLOSED }
 
 /** HiCar application metadata (514/517) over the authenticated DMSDP control connection. */
 internal class NavigationMetadata(private val modelId: String, private val darkMode: Boolean) {
@@ -69,10 +69,18 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
         if (requested && allowed == null && !retried) nextTickAtMillis = nowMillis + REPLY_WAIT_MS
     }
 
-    fun onTick(nowMillis: Long, send: (Int, ByteArray) -> Unit, diagnostic: (String) -> Unit) {
+    fun onTick(
+        nowMillis: Long,
+        send: (Int, ByteArray) -> Unit,
+        update: (NavigationGuidance?) -> Unit,
+        diagnostic: (String) -> Unit,
+    ) {
         val deadline = nextTickAtMillis ?: return
         if (nowMillis < deadline) return
-        if (retried) {
+        if (hasGuidance) {
+            clear(update)
+            status = NavigationInputStatus.WAITING_FOR_GUIDANCE
+        } else if (retried) {
             nextTickAtMillis = null
             pendingPayload = null
             status = NavigationInputStatus.NO_REPLY
@@ -89,11 +97,16 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
         nextTickAtMillis = null
         pendingPayload = null
         clear(update)
-        if (requested) diagnostic("HiCar 设备控制通道已关闭，仪表导航订阅结束")
+        if (requested) {
+            allowed = false
+            status = NavigationInputStatus.CLOSED
+            diagnostic("HiCar 设备控制通道已关闭，仪表导航订阅结束")
+        }
     }
 
     fun receive(
         event: DmsdpEvent.UnhandledDeviceData,
+        nowMillis: Long,
         send: (Int, ByteArray) -> Unit,
         update: (NavigationGuidance?) -> Unit,
         diagnostic: (String) -> Unit,
@@ -125,13 +138,13 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
             val capability = (body["ResponseAAData"] as? JsonObject)?.field("NAVIGATION")?.booleanOrNull
             if (capability != null) {
                 allowed = capability
-                nextTickAtMillis = null
+                if (!hasGuidance) nextTickAtMillis = null
                 diagnostic(if (capability) "手机已开放仪表导航元数据" else "手机未开放仪表导航元数据")
                 val waiting = pendingPayload
                 pendingPayload = null
                 if (capability) {
                     if (status != NavigationInputStatus.RECEIVING) status = NavigationInputStatus.WAITING_FOR_GUIDANCE
-                    if (waiting != null) receiveGuidance(waiting, send, update, diagnostic)
+                    if (waiting != null) receiveGuidance(waiting, nowMillis, send, update, diagnostic)
                 } else {
                     status = NavigationInputStatus.NOT_SHARED
                     clear(update)
@@ -150,7 +163,7 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
             }}")
         }
         when (allowed) {
-            true -> receiveGuidance(body, send, update, diagnostic)
+            true -> receiveGuidance(body, nowMillis, send, update, diagnostic)
             false -> Unit
             null -> if (status == NavigationInputStatus.REQUESTING) {
                 val type = body.field("type")?.content
@@ -162,6 +175,7 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
 
     private fun receiveGuidance(
         body: JsonObject,
+        nowMillis: Long,
         send: (Int, ByteArray) -> Unit,
         update: (NavigationGuidance?) -> Unit,
         diagnostic: (String) -> Unit,
@@ -184,6 +198,8 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
                     }
                     if (guidance == null) status = NavigationInputStatus.WAITING_FOR_GUIDANCE
                     hasGuidance = true
+                    // Expire the session state too, so a recreated activity cannot redisplay stale directions.
+                    nextTickAtMillis = nowMillis + GUIDANCE_TIMEOUT_MS
                     update(guidance ?: NavigationGuidance(null, "", null, null, emptyList(), waitingForInstruction = true))
                 }
                 acknowledge(data != null, send)
@@ -194,6 +210,7 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
 
     private fun clear(update: (NavigationGuidance?) -> Unit) {
         if (!hasGuidance) return
+        nextTickAtMillis = null
         hasGuidance = false
         update(null)
     }
@@ -256,6 +273,7 @@ internal class NavigationMetadata(private val modelId: String, private val darkM
         private const val NAVIGATION = 517
         private const val MESSAGE = 531
         private const val REPLY_WAIT_MS = 4_000L
+        private const val GUIDANCE_TIMEOUT_MS = 15_000L
         private const val MAX_IMAGE_BYTES = 48_000
     }
 }

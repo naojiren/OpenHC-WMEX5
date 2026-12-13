@@ -38,16 +38,11 @@ internal class WmCluster(private val activity: Activity, private val settings: A
     private val main = Handler(Looper.getMainLooper())
     private var started = false
     private var window: ClusterWindow? = null
-    private var lastUpdate: NavigationGuidance? = null
     private var guidance: NavigationGuidance? = null
     private var preview: NavigationGuidance? = null
     private var missingDisplayNoted = false
     private var reportedDisplays: List<Target>? = null
     private var failedWindow: Pair<Target, Boolean>? = null
-    private val expire = Runnable {
-        guidance = null
-        refresh()
-    }
     private val endPreview = Runnable { preview = null; refresh() }
 
     var enabled by mutableStateOf(settings.clusterNavigation)
@@ -102,15 +97,17 @@ internal class WmCluster(private val activity: Activity, private val settings: A
 
     fun showNavigation(update: NavigationGuidance?, status: NavigationInputStatus?) {
         inputStatus = status
-        // Compose may deliver the same state again. Only a fresh phone packet extends its lifetime.
-        if (lastUpdate === update) return
-        lastUpdate = update
+        // The session expires guidance independently of the activity lifecycle.
+        if (guidance === update) return
         guidance = update
-        main.removeCallbacks(expire)
         if (update != null) {
             main.removeCallbacks(endPreview)
             preview = null
-            main.postDelayed(expire, 15_000L)
+            val current = window
+            if (started && enabled && current?.isShowing == true) {
+                if (!current.update(update)) hide()
+                return
+            }
         }
         refresh()
     }

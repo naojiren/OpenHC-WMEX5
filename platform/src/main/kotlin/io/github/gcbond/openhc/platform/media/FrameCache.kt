@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
  * 条目按追加顺序编号，开始新的一段时序号接着往上数，不回头。
  * - `[firstSeq, cursor)`：这一遍已经送进解码器的；
  * - `[cursor, endSeq)`：还要送的，[nextToFeed] 依次给出，送完调 [markFed]；
- * - 序号小于 [deliveredEnd] 的条目以前送过，再送就是重放（[isReplay]）。
+ * - 序号小于 [deliveredEnd] 的条目以前送过或在后台留给重放（[isReplay]）。
  *
  * ## 上限
  * 条目数超过 [maxFrames] 或字节数超过 [maxBytes] 时，先丢掉已经送过的条目：到下一段之前都不能重放
@@ -141,6 +141,14 @@ internal class FrameCache(
 
     /** 下一个要送的条目的序号，没有为 -1。 */
     fun nextToFeed(): Long = if (cursor < endSeq) cursor else NONE
+
+    /** 没有显示窗口时保留压缩数据。恢复后只显示最后一帧，避免把后台的画面逐帧播出来。 */
+    fun deferForReplay() {
+        check(active && historyComplete)
+        cursor = endSeq
+        deliveredEnd = endSeq
+        replayLastSeq = NONE
+    }
 
     /** [nextToFeed] 给出的条目已经送进解码器。 */
     fun markFed(nowMs: Long) {

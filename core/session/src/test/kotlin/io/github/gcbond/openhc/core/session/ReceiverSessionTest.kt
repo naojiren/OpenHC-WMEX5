@@ -434,6 +434,41 @@ class ReceiverSessionTest {
     }
 
     @Test
+    fun navigationExpiresFromLastPacketAndRecoversWithoutResubscribing() {
+        val d = Driver(Synthetic.config(navigationDarkMode = true))
+        d.toPlaying()
+        val id = d.idOf(SessionChannel.DMSDP_CONTROL)
+        fun receive(type: Int, json: String, elapsed: Long): List<SessionOutput> {
+            d.layers.dmsdp.onFeed = { _, text ->
+                listOf(DmsdpEvent.UnhandledDeviceData(1L, type, text.bytes()))
+            }
+            val bytes = json.bytes()
+            return d.session.onData(id, bytes, 0, bytes.size, d.now + elapsed)
+        }
+        val grant = """{"ResponseAAData":{"NAVIGATION":true}}"""
+        val turn = """{"type":"update","navData":{"Distance":180}}"""
+        receive(514, grant, 0)
+        receive(517, turn, 1)
+        receive(517, turn, 10_000)
+        receive(514, grant, 11_000)
+        assertTrue(d.session.onTick(d.now + 24_999).none { it is SessionEvent.NavigationUpdated })
+        val expired = d.session.onTick(d.now + 25_000)
+        assertNull(expired.filterIsInstance<SessionEvent.NavigationUpdated>().single().guidance)
+        assertEquals(NavigationInputStatus.WAITING_FOR_GUIDANCE,
+            expired.filterIsInstance<SessionEvent.NavigationStatusChanged>().single().status)
+        assertTrue(d.session.onTick(d.now + 25_001).none { it is SessionEvent.NavigationUpdated })
+        val resumed = receive(517, turn, 26_000)
+        assertEquals(180, resumed.filterIsInstance<SessionEvent.NavigationUpdated>().single().guidance?.distanceMeters)
+        assertEquals(NavigationInputStatus.RECEIVING,
+            resumed.filterIsInstance<SessionEvent.NavigationStatusChanged>().single().status)
+        assertEquals(1, d.layers.calls.count { it.startsWith("dmsdp.sendDeviceData(1,514,") })
+        val closed = d.session.onClosed(id, d.now + 26_001)
+        assertNull(closed.filterIsInstance<SessionEvent.NavigationUpdated>().single().guidance)
+        assertEquals(NavigationInputStatus.CLOSED,
+            closed.filterIsInstance<SessionEvent.NavigationStatusChanged>().single().status)
+    }
+
+    @Test
     fun navigationReportsMissingPhoneReplyEvenWithoutPlay() {
         val d = Driver(Synthetic.config(navigationDarkMode = false))
         d.toProjection()

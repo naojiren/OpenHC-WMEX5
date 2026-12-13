@@ -184,8 +184,7 @@ class ReceiverSession internal constructor(
         get() {
             if (ended) return null
             val handshake = nearby?.takeIf { control?.state == State.OPEN }?.nextTickAtMillis
-            val device = dmsdp?.nextTickAtMillis
-            return listOfNotNull(handshake, device, navigation?.nextTickAtMillis).minOrNull()
+            return handshake.earlierDeadline(dmsdp?.nextTickAtMillis).earlierDeadline(navigation?.nextTickAtMillis)
         }
 
     /** 已经交给视频回调的帧数。 */
@@ -352,6 +351,7 @@ class ReceiverSession internal constructor(
                 navigation?.onChannelClosed(
                     { out.add(SessionEvent.NavigationUpdated(it)) }, { diag(SessionLayer.DMSDP, it, out) },
                 )
+                publishNavigationStatus(out)
                 handleDmsdp(call(SessionLayer.DMSDP) { checkNotNull(dmsdp).onClosed(DmsdpChannel.CONTROL, nowMillis) }, out)
                 if (!ended) {
                     if (hisightActive()) {
@@ -397,6 +397,7 @@ class ReceiverSession internal constructor(
         if (!ended && d != null) handleDmsdp(call(SessionLayer.DMSDP) { d.onTick(nowMillis) }, out)
         if (!ended && dmsdpControl?.state == State.OPEN) {
             navigation?.onTick(nowMillis, { type, data -> sendNavigationMetadata(type, data, out) },
+                { out.add(SessionEvent.NavigationUpdated(it)) },
                 { diag(SessionLayer.DMSDP, it, out) },
             )
             publishNavigationStatus(out)
@@ -639,7 +640,7 @@ class ReceiverSession internal constructor(
                     }
                 }
                 is DmsdpEvent.UnhandledDeviceData -> {
-                    val handled = navigation?.receive(o, { type, data -> sendNavigationMetadata(type, data, out) },
+                    val handled = nowMillis != null && navigation?.receive(o, nowMillis, { type, data -> sendNavigationMetadata(type, data, out) },
                         { out.add(SessionEvent.NavigationUpdated(it)) },
                         { diag(SessionLayer.DMSDP, it, out) },
                     ) == true
@@ -1011,3 +1012,7 @@ class ReceiverSession internal constructor(
         fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { "：$it" } ?: "")
     }
 }
+
+// SocketRunner checks deadlines before and after I/O. Avoid a temporary list per packet.
+internal fun Long?.earlierDeadline(other: Long?): Long? =
+    if (other != null && (this == null || other < this)) other else this

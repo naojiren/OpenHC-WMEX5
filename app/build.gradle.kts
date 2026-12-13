@@ -48,8 +48,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // EX5 builds use their own package and version sequence.
-        versionCode = 13
-        versionName = "0.3.3-wmex5-test13"
+        versionCode = 15
+        versionName = "0.3.3-wmex5-test15"
     }
 
     sourceSets {

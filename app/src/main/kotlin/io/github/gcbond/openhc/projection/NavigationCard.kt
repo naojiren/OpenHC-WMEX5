@@ -57,10 +57,10 @@ internal class NavigationCard(context: Context) : LinearLayout(context) {
         if (!(lastIcon contentEquals data.turnImage)) {
             lastIcon = data.turnImage
             decodedIcon = data.turnImage?.let(::readIcon)
+            image.setImageBitmap(decodedIcon)
         }
         val bitmap = decodedIcon
         val symbol = if (bitmap == null) data.turnCode?.let(turnArrows::get) else null
-        image.setImageBitmap(bitmap)
         image.visibility = if (bitmap == null) GONE else VISIBLE
         arrow.setLabel(symbol.orEmpty())
         (image.parent as FrameLayout).visibility = if (bitmap == null && symbol == null) GONE else VISIBLE
@@ -68,11 +68,8 @@ internal class NavigationCard(context: Context) : LinearLayout(context) {
             if (it < 1000) context.getString(R.string.wm_cluster_distance_m, it)
             else context.getString(R.string.wm_cluster_distance_km, it / 1000f)
         }.orEmpty())
-        road.setLabel(data.road)
+        road.setLabel(if (data.waitingForInstruction) context.getString(R.string.wm_cluster_waiting) else data.road)
         showLanes(data.laneCodes)
-        if (data.waitingForInstruction) {
-            road.setLabel(context.getString(R.string.wm_cluster_waiting))
-        }
         return bitmap != null || symbol != null || distance.text.isNotEmpty() ||
             road.text.isNotEmpty() || lanes.childCount > 0
     }
@@ -81,6 +78,7 @@ internal class NavigationCard(context: Context) : LinearLayout(context) {
         if (lastLaneCodes == codes) return
         lastLaneCodes = codes
         lanes.removeAllViews()
+        lanes.visibility = GONE
         // Preserve ordering. Hide the row when a lane code is unknown instead of shifting the other lanes.
         val directions = codes.map { laneArrows[(it + 1) / 2] ?: return }
         for ((index, direction) in directions.withIndex()) {
@@ -102,7 +100,7 @@ internal class NavigationCard(context: Context) : LinearLayout(context) {
     }
 
     private fun TextView.setLabel(value: String) {
-        text = value
+        if (text != value) text = value
         visibility = if (value.isEmpty()) GONE else VISIBLE
     }
 

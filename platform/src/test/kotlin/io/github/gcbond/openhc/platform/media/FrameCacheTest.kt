@@ -38,6 +38,46 @@ class FrameCacheTest {
     }
 
     @Test
+    fun returningFromBackgroundReplaysPendingAndHiddenFramesOnlyUpToLatestPicture() {
+        val cache = FrameCache(maxBytes = 1024, maxFrames = 16)
+        cache.startChain()
+        val config = cache.add(frame(0), config = true)
+        val key = cache.add(frame(1))
+        cache.feedAll()
+        val pending = cache.add(frame(2))
+        cache.deferForReplay()
+        assertEquals(0, cache.pendingEntries)
+        val hidden = cache.add(frame(3))
+        cache.deferForReplay()
+        val tail = cache.add(frame(4), config = true)
+        cache.deferForReplay()
+        assertEquals(3, cache.rewind(100))
+        assertEquals(hidden, cache.replayLastSeq)
+        val fresh = cache.add(frame(5))
+        assertFalse(cache.isReplay(fresh))
+        assertEquals(listOf(config, key, pending, hidden, tail, fresh), cache.feedAll())
+    }
+
+    @Test
+    fun rapidReturnRetainsStaticPictureAndNewKeyFrameReplacesIt() {
+        val cache = FrameCache(maxBytes = 1024, maxFrames = 16)
+        cache.startChain()
+        val key = cache.add(frame(1))
+        cache.deferForReplay()
+        repeat(3) {
+            assertEquals(1, cache.rewind(100))
+            assertEquals(key, cache.replayLastSeq)
+            cache.deferForReplay()
+        }
+        cache.startChain()
+        val next = cache.add(frame(2))
+        cache.deferForReplay()
+        assertEquals(1, cache.rewind(200))
+        assertEquals(next, cache.replayLastSeq)
+        assertEquals(listOf(next), cache.feedAll())
+    }
+
+    @Test
     fun keyFrameWaitingForInputIsKeptAndFedFirstThenFollowingFramesInOrder() {
         // 刚建好的解码器还没给输入缓冲：关键帧和紧跟着的帧都留着，不丢，拿到缓冲后按到达顺序补送。
         val cache = FrameCache(maxBytes = 1024, maxFrames = 16)

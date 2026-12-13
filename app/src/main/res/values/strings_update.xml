@@ -6,6 +6,7 @@
     <string name="update_check">检查更新</string>
     <string name="update_choose_version">选择版本 · %1$s</string>
     <string name="update_close">关闭</string>
+    <string name="update_cancel">取消</string>
     <string name="update_checking">正在检查 GitHub Releases…</string>
     <string name="update_empty">暂无可安装的威马 EX5 发布包。</string>
     <string name="update_up_to_date">没有比当前安装更新的发布版本。</string>

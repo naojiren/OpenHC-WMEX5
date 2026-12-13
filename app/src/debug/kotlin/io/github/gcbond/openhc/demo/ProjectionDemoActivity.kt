@@ -159,6 +159,15 @@ class ProjectionDemoActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        // 用 --ez pauseOnStop true 模拟手机停在静态首页，回前台只能靠缓存恢复画面。
+        if (intent.getBooleanExtra("pauseOnStop", false)) {
+            feeder.paused = true
+            feedPaused = true
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
         feeder.stop()
         decoder.close()

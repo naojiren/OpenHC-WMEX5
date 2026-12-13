@@ -36,6 +36,10 @@ class TouchMapper(
     }
 
     private var viewport: VideoViewport? = null
+    // 每个映射器只在一个线程使用。复用采样缓冲区，发给手机的快照仍然独立。
+    internal val pointerIds = IntArray(MAX_POINTER_ID + 1)
+    internal val pointerXs = FloatArray(MAX_POINTER_ID + 1)
+    internal val pointerYs = FloatArray(MAX_POINTER_ID + 1)
     private val fingers = LinkedHashMap<Int, Finger>()
 
     /** 手机那边按着的触点：上次发出的 DOWN 或 MOVE 快照（按编号升序）；null 表示没有按着的触点。 */
@@ -66,6 +70,21 @@ class TouchMapper(
         ys: FloatArray,
     ): List<HiSightInput.Touch> {
         require(count in 0..minOf(ids.size, xs.size, ys.size)) { "指针个数非法" }
+        // 单指拖动不需要筛选和排序。保留原始位置，同一视频像素内不创建新快照。
+        if (action == Action.MOVE && count == 1 && fingers.size == 1) {
+            val finger = fingers[ids[0]] ?: return emptyList()
+            finger.x = xs[0]
+            finger.y = ys[0]
+            if (!finger.accepted) return emptyList()
+            val previous = lastSent?.singleOrNull() ?: return emptyList()
+            val vp = viewport ?: return emptyList()
+            val x = vp.videoX(finger.x)
+            val y = vp.videoY(finger.y)
+            if (previous.x == x && previous.y == y) return emptyList()
+            val snapshot = listOf(HiSightInput.Point(finger.id, x, y))
+            lastSent = snapshot
+            return listOf(touch(HiSightInput.Touch.Action.MOVE, snapshot))
+        }
         val out = ArrayList<HiSightInput.Touch>(1)
         when (action) {
             Action.DOWN -> {

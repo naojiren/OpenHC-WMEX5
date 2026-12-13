@@ -22,6 +22,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import io.github.gcbond.openhc.update.UpdateHttpFailure
 import io.github.gcbond.openhc.update.UpdateInstaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +57,21 @@ import javax.net.ssl.SSLException
 
 @Composable
 internal fun UpdateSettingsSection() {
+    var showing by remember { mutableStateOf(false) }
+    SettingsGroup(stringResource(R.string.update_title)) {
+        GroupRow(spacing = 8.dp) {
+            RowHeader(
+                stringResource(R.string.update_installed, BuildConfig.VERSION_NAME),
+                stringResource(R.string.update_source),
+            )
+            ActionButton(stringResource(R.string.update_check), onClick = { showing = true })
+        }
+    }
+    if (showing) UpdateDialog { showing = false }
+}
+
+@Composable
+private fun UpdateDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -62,7 +79,6 @@ internal fun UpdateSettingsSection() {
     val installed = remember { ReleaseVersion.parse(BuildConfig.VERSION_NAME) }
     var releases by remember { mutableStateOf(emptyList<ReleaseApk>()) }
     var selected by remember { mutableStateOf<ReleaseApk?>(null) }
-    var showing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -74,7 +90,7 @@ internal fun UpdateSettingsSection() {
     }
 
     fun checkForUpdates() {
-        showing = true
+        if (busy) return
         busy = true
         releases = emptyList()
         selected = null
@@ -98,6 +114,7 @@ internal fun UpdateSettingsSection() {
     }
 
     fun install(apk: ReleaseApk) {
+        if (busy) return
         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
             val permission = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", app.packageName, null))
             val opened = runCatching { context.startActivity(permission) }.isSuccess
@@ -133,33 +150,26 @@ internal fun UpdateSettingsSection() {
         }
     }
 
-    SettingsGroup(stringResource(R.string.update_title)) {
-        GroupRow(spacing = 8.dp) {
-            RowHeader(
-                stringResource(R.string.update_installed, BuildConfig.VERSION_NAME),
-                stringResource(R.string.update_source),
-            )
-            ActionButton(stringResource(R.string.update_check), onClick = ::checkForUpdates, enabled = !busy)
-        }
-    }
-    if (showing) {
-        UpdatePage(
-            releases = releases,
-            selected = selected,
-            installed = installed,
-            busy = busy,
-            progress = progress,
-            status = status,
-            warning = warning,
-            onDismiss = { showing = false },
-            onRefresh = ::checkForUpdates,
-            onChoose = { apk ->
-                selected = apk
-                setStatus(null)
-            },
-            onInstall = ::install,
-        )
-    }
+    LaunchedEffect(Unit) { checkForUpdates() }
+    UpdatePage(
+        releases = releases,
+        selected = selected,
+        installed = installed,
+        busy = busy,
+        progress = progress,
+        status = status,
+        warning = warning,
+        onDismiss = {
+            scope.cancel()
+            onDismiss()
+        },
+        onRefresh = ::checkForUpdates,
+        onChoose = { apk ->
+            selected = apk
+            setStatus(null)
+        },
+        onInstall = ::install,
+    )
 }
 
 @Composable
@@ -177,7 +187,7 @@ private fun UpdatePage(
     onInstall: (ReleaseApk) -> Unit,
 ) {
     Dialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val compact = LocalCompact.current
@@ -192,7 +202,7 @@ private fun UpdatePage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.update_title), style = UiType.status, color = Palette.Text)
-                    ActionButton(stringResource(R.string.update_close), onClick = onDismiss, enabled = !busy)
+                    ActionButton(stringResource(if (busy) R.string.update_cancel else R.string.update_close), onClick = onDismiss)
                 }
                 Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME), style = UiType.rowTitle(compact), color = Palette.Text)
                 if (selected != null) {

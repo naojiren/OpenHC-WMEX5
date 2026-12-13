@@ -66,7 +66,8 @@ import kotlin.math.abs
  * - 一帧比输入缓冲还大：按更大的缓冲重建解码器，从缓存段首起补送（缓存超过上限丢过时只能等关键帧）。
  * - 解码器报错（暂时性错误除外）、配置失败、卡死（见上）：释放解码器，下一个关键帧重建。
  * - SPS 里的尺寸、profile 等变了：在这个关键帧上当场换新解码器，不丢帧。
- * - Surface 没了（切后台、视图销毁）：默认把输出切到一个看不见的占位 Surface（setOutputSurface），解码不停、
+ * - Android 6 车机在后台只缓存最近一组压缩帧，回前台时直接在新 Surface 上配置解码器，恢复裁剪范围。
+ * - 其他系统 Surface 没了（切后台、视图销毁）：默认把输出切到一个看不见的占位 Surface（setOutputSurface），解码不停、
  *   参考帧不断，Surface 回来时切回去并重放；切不过去才释放解码器、等关键帧。
  *
  * 释放解码器一律 stop + release，异常都接住；[close] 之后不再持有任何 MediaCodec。
@@ -128,7 +129,7 @@ class VideoDecoder @JvmOverloads constructor(
          */
         val useStreamTimestamps: Boolean = false,
         /**
-         * 没有视图 Surface 时（切后台等）继续解码到看不见的占位 Surface，回到前台时重放缓存、马上有画面；
+         * 没有视图 Surface 时（切后台等）继续接收视频，Android 6 只缓存，其他系统解码到占位 Surface；
          * false 则释放解码器，回来后等关键帧。
          */
         val decodeWithoutSurface: Boolean = true,
@@ -191,6 +192,9 @@ class VideoDecoder @JvmOverloads constructor(
     }
 
     private val lock = ReentrantLock()
+
+    // EX5 的 Android 6 硬解在 setOutputSurface 后可能把对齐填充也显示出来。
+    private val rebuildOnReturn = Build.VERSION.SDK_INT == Build.VERSION_CODES.M && options.decodeWithoutSurface
 
     // ---------------------------------------------------------------- 以下由 lock 保护（带 @Volatile 的可以不拿锁读）
 
@@ -355,6 +359,31 @@ class VideoDecoder @JvmOverloads constructor(
             surfaceGeneration++
             // 排在下面的重放前面：重放出来的最后一帧按新 Surface 重新起拍。
             handler.post(pacerReset)
+            if (rebuildOnReturn) {
+                // Surface 销毁前同步断开旧输出，保留 SPS/PPS 和最近一段完整的帧。
+                if (codec != null) releaseCodecLocked()
+                if (!cache.active) return
+                if (!cache.historyComplete) {
+                    teardownLocked(ResyncReason.SURFACE_LOST)
+                    return
+                }
+                cache.deferForReplay()
+                if (target != null) {
+                    val generation = surfaceGeneration
+                    handler.post {
+                        lock.withLock {
+                            // 快速来回切换、断开或新码流已经开始时，旧任务不能接管新窗口。
+                            if (!closed && generation == surfaceGeneration && target.isValid &&
+                                codec == null && cache.active
+                            ) {
+                                Log.i(TAG, "Android 6 前台恢复：在主屏重建解码器，重放缓存")
+                                rebuildFromCacheLocked(ResyncReason.SURFACE_LOST)
+                            }
+                        }
+                    }
+                }
+                return
+            }
             val c = codec ?: return
             if (target != null) {
                 if (switchOutputLocked(c, target)) {
@@ -452,6 +481,7 @@ class VideoDecoder @JvmOverloads constructor(
         // 断档后的第一帧不是关键帧就等关键帧（不释放解码器）。放在最前面：这一帧哪怕被下面的提前返回挡掉，也已经开始等了。
         if (afterGap && !scan.isSyncPoint) requireSyncLocked(ResyncReason.STREAM_GAP)
         if (scan.nalCount == 0) return drop(ResyncReason.BAD_STREAM)
+        val previousSps = params.sps
         try {
             if (scan.spsStart >= 0) params.updateSps(data, scan.spsStart, scan.spsEnd)
             for (i in 0 until scan.ppsCount) params.updatePps(data, scan.ppsStart(i), scan.ppsEnd(i))
@@ -466,10 +496,10 @@ class VideoDecoder @JvmOverloads constructor(
         // 只有 SEI、AUD 之类的帧不送进解码器。
         if (scan.sliceCount == 0 && !scan.isParameterSetsOnly) return false
 
-        val current = codec
-        val known = codecSps
+        // 缓存期间也检查格式，不能把旧分辨率的帧送入按新 SPS 配置的解码器。
+        val known = codecSps ?: previousSps?.takeIf { rebuildOnReturn && cache.active }
         val latest = params.sps
-        if (current != null && known != null && latest != null) {
+        if (known != null && latest != null) {
             val formatChanged = needsNewDecoder(known, latest)
             // 按解码顺序立即输出遇上要重排的 B 帧，显示顺序会乱，得换成正常输出的配置。
             // SPS 已经声明不需要重排时，B 条带也是按显示顺序来的，不用换。
@@ -492,13 +522,15 @@ class VideoDecoder @JvmOverloads constructor(
             // 等关键帧期间单独发来的参数集已经记下了，不算丢帧。
             return if (scan.isParameterSetsOnly) false else drop(null)
         }
+        // 主屏已回来、重建任务还在排队时，后续帧继续接到同一段缓存。
+        val cacheOnly = rebuildOnReturn && codec == null && (viewSurface == null || cache.active)
         if (codec == null) {
             val sps = params.sps
             if (sps == null || !params.isComplete) {
                 Log.w(TAG, "关键帧之前没收到完整的 SPS/PPS，继续等")
                 return drop(null)
             }
-            if (!configureLocked(sps)) return drop(null)
+            if (!cacheOnly && !configureLocked(sps)) return drop(null)
         }
         waitingForSync = false
 
@@ -516,7 +548,15 @@ class VideoDecoder @JvmOverloads constructor(
                     "到下一个关键帧之前，切回投屏画面时不能重放，只能等手机发新帧",
             )
         }
-        pumpLocked()
+        if (cacheOnly) {
+            if (!cache.historyComplete) {
+                teardownLocked(ResyncReason.SURFACE_LOST)
+                return false
+            }
+            cache.deferForReplay()
+        } else {
+            pumpLocked()
+        }
         return true
     }
 
@@ -981,14 +1021,14 @@ class VideoDecoder @JvmOverloads constructor(
         Log.w(TAG, "一帧 $length 字节，超过输入缓冲 $capacity 字节，按 $grown 字节重建解码器")
         maxInputSize = grown
         retiringCodec = c
-        handler.post { lock.withLock { if (codec === c) rebuildFromCacheLocked(length) } }
+        handler.post { lock.withLock { if (codec === c) rebuildFromCacheLocked(ResyncReason.INPUT_TOO_LARGE, length) } }
     }
 
     /** 解码线程：换一个解码器，从缓存段首起补送，不用等手机的下一个关键帧。缓存不完整、或者帧大过缓冲上限时只能等关键帧。 */
-    private fun rebuildFromCacheLocked(length: Int) {
+    private fun rebuildFromCacheLocked(reason: ResyncReason, length: Int = 0) {
         val sps = params.sps
         if (sps == null || length > maxInputSize || !cache.historyComplete) {
-            teardownLocked(ResyncReason.INPUT_TOO_LARGE)
+            teardownLocked(reason)
             return
         }
         releaseCodecLocked()
@@ -1017,7 +1057,7 @@ class VideoDecoder @JvmOverloads constructor(
 
     private fun outputSurfaceLocked(sps: H264Sps): Surface? {
         viewSurface?.let { if (it.isValid) return it }
-        if (!options.decodeWithoutSurface) return null
+        if (!options.decodeWithoutSurface || rebuildOnReturn) return null
         return placeholderLocked(sps.width, sps.height)
     }
 

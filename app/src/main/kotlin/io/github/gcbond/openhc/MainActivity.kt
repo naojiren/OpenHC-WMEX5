@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import io.github.gcbond.openhc.audio.MicPermission
 import io.github.gcbond.openhc.connection.CarHome
 import io.github.gcbond.openhc.connection.ConnectionController
+import io.github.gcbond.openhc.connection.ConnectionUiState
 import io.github.gcbond.openhc.connection.DeviceInfo
 import io.github.gcbond.openhc.connection.Notice
 import io.github.gcbond.openhc.connection.Phase
@@ -59,6 +60,7 @@ import io.github.gcbond.openhc.ui.WirelessActions
 import io.github.gcbond.openhc.ui.pendingSettingsSnapshot
 import io.github.gcbond.openhc.wireless.WirelessController
 import io.github.gcbond.openhc.wireless.WirelessPhase
+import io.github.gcbond.openhc.wireless.WirelessUiState
 import io.github.gcbond.openhc.settings.WirelessPreferences
 import io.github.gcbond.openhc.wireless.PhoneLabel
 import io.github.gcbond.openhc.wireless.WirelessStartFlow
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        cluster.syncNavigation(controller.state.value, wireless.state.value)
         cluster.start()
         ContextCompat.registerReceiver(this, usbAttached, IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED), ContextCompat.RECEIVER_NOT_EXPORTED)
         // 回到前台时手机插着：当作刚插上。还没同意过 VPN 授权时不自动弹授权框（拒绝后回到前台会一直弹），等用户点首页的按钮。
@@ -319,6 +322,15 @@ class MainActivity : ComponentActivity() {
 
 private enum class Screen { HOME, SETTINGS, PROJECTION }
 
+private fun WmCluster.syncNavigation(wired: ConnectionUiState, wireless: WirelessUiState) {
+    val connected = when {
+        wireless.phase == WirelessPhase.PROJECTING -> wireless.projection
+        wired.phase == Phase.PROJECTING -> wired
+        else -> null
+    }
+    showNavigation(connected?.navigation, connected?.navigationInputStatus)
+}
+
 @Composable
 private fun AppRoot(
     controller: ConnectionController,
@@ -337,14 +349,7 @@ private fun AppRoot(
     val wDecoder by wireless.decoder.collectAsState()
     val wTouchResets by wireless.touchResets.collectAsState()
     val wirelessProjecting = wState.phase == WirelessPhase.PROJECTING
-    SideEffect {
-        val connected = when {
-            wirelessProjecting -> wState.projection
-            state.phase == Phase.PROJECTING -> state
-            else -> null
-        }
-        cluster.showNavigation(connected?.navigation, connected?.navigationInputStatus)
-    }
+    SideEffect { cluster.syncNavigation(state, wState) }
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     // 投屏页显示的是哪种连接的画面。
     var projectionWireless by rememberSaveable { mutableStateOf(false) }
